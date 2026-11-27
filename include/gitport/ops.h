@@ -159,6 +159,43 @@ GP_API gp_error_t gp_checkout(const gp_repo *repo, const char *target, bool forc
  */
 GP_API gp_error_t gp_reset(const gp_repo *repo, const char *target_rev, gp_reset_mode_t mode);
 
+/* ============================================================================
+ * Merge (Merge-Base LCA, Fast-Forward, and 3-Way Merge)
+ * ============================================================================ */
+
+typedef enum gp_merge_status_t {
+    GP_MERGE_UP_TO_DATE   = 0,
+    GP_MERGE_FAST_FORWARD = 1,
+    GP_MERGE_COMMITTED    = 2,
+    GP_MERGE_CONFLICT     = 3
+} gp_merge_status_t;
+
+/**
+ * Find the lowest common ancestor (merge-base) commit between `rev_a` and `rev_b`.
+ */
+GP_API gp_error_t gp_merge_base(
+    const gp_repo *repo,
+    const char    *rev_a,
+    const char    *rev_b,
+    gp_oid        *out_base_oid
+);
+
+/**
+ * Merge `their_rev` into current HEAD.
+ * Performs fast-forward when possible, otherwise runs a 3-way tree & line-level merge.
+ * On conflict: writes conflict markers to workdir, records stages 1/2/3 in index,
+ * writes MERGE_HEAD/MERGE_MSG, sets `*out_status = GP_MERGE_CONFLICT`, and returns GP_ERR_CONFLICT.
+ */
+GP_API gp_error_t gp_merge(
+    const gp_repo      *repo,
+    const char         *their_rev,
+    const char         *message,
+    const gp_signature *author,
+    const gp_signature *committer,
+    gp_merge_status_t  *out_status,
+    gp_oid             *out_commit_oid
+);
+
 #ifdef __cplusplus
 }
 #endif

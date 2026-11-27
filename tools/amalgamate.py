@@ -55,6 +55,7 @@ SOURCES = [
     "src/status.c",
     "src/diff.c",
     "src/ops.c",
+    "src/merge.c",
 ]
 
 # Strip local includes that are already inlined into the amalgamated header.

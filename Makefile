@@ -35,7 +35,8 @@ LIB_SRCS := \
 	src/index.c \
 	src/status.c \
 	src/diff.c \
-	src/ops.c
+	src/ops.c \
+	src/merge.c
 
 LIB_OBJS     := $(patsubst src/%.c,$(BUILD_DIR)/obj/%.o,$(LIB_SRCS))
 SAN_LIB_OBJS := $(patsubst src/%.c,$(BUILD_DIR)/obj_san/%.o,$(LIB_SRCS))
@@ -61,7 +62,8 @@ TEST_SRCS := \
 	tests/test_ops_basic.c \
 	tests/test_log.c \
 	tests/test_diff.c \
-	tests/test_branch_checkout.c
+	tests/test_branch_checkout.c \
+	tests/test_merge.c
 
 TEST_BINS := $(patsubst tests/%.c,$(BUILD_DIR)/tests/%,$(TEST_SRCS))
 
