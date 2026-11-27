@@ -28,11 +28,14 @@ LIB_SRCS := \
 	src/odb.c \
 	src/object.c \
 	src/config.c \
-	src/repo.c
+	src/repo.c \
+	src/ref.c
 
-LIB_OBJS   := $(patsubst src/%.c,$(BUILD_DIR)/obj/%.o,$(LIB_SRCS))
-STATIC_LIB := $(BUILD_DIR)/libgitport.a
-SHARED_LIB := $(BUILD_DIR)/libgitport.$(SHARED_EXT)
+LIB_OBJS     := $(patsubst src/%.c,$(BUILD_DIR)/obj/%.o,$(LIB_SRCS))
+SAN_LIB_OBJS := $(patsubst src/%.c,$(BUILD_DIR)/obj_san/%.o,$(LIB_SRCS))
+STATIC_LIB   := $(BUILD_DIR)/libgitport.a
+SAN_LIB      := $(BUILD_DIR)/libgitport_san.a
+SHARED_LIB   := $(BUILD_DIR)/libgitport.$(SHARED_EXT)
 
 TEST_SRCS := \
 	tests/test_core.c \
@@ -43,7 +46,8 @@ TEST_SRCS := \
 	tests/test_odb.c \
 	tests/test_object.c \
 	tests/test_config.c \
-	tests/test_repo.c
+	tests/test_repo.c \
+	tests/test_ref.c
 
 TEST_BINS := $(patsubst tests/%.c,$(BUILD_DIR)/tests/%,$(TEST_SRCS))
 
@@ -57,22 +61,30 @@ $(BUILD_DIR)/obj/%.o: src/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS_COMMON) $(CFLAGS) -fPIC -c $< -o $@
 
+$(BUILD_DIR)/obj_san/%.o: src/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS_COMMON) -g $(SAN_FLAGS) -c $< -o $@
+
 $(STATIC_LIB): $(LIB_OBJS)
 	@mkdir -p $(dir $@)
 	$(AR) rcs $@ $^
 
-$(SHARED_LIB): $(LIB_SRCS)
+$(SAN_LIB): $(SAN_LIB_OBJS)
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS_COMMON) $(CFLAGS) -fPIC -DGITPORT_SHARED -DGITPORT_BUILDING $(SHARED_FLAGS) $^ -o $@
+	$(AR) rcs $@ $^
+
+$(SHARED_LIB): $(LIB_OBJS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS_COMMON) $(CFLAGS) -fPIC -DGITPORT_SHARED -DGITPORT_BUILDING $(SHARED_FLAGS) $(LIB_SRCS) -o $@
 
 single-header: $(DIST_HDR)
 
 $(DIST_HDR): $(LIB_SRCS) include/gitport/*.h src/internal/*.h tools/amalgamate.py
 	$(PYTHON) tools/amalgamate.py $(DIST_HDR)
 
-$(BUILD_DIR)/tests/%: tests/%.c $(LIB_SRCS) tests/test_framework.h
+$(BUILD_DIR)/tests/%: tests/%.c $(SAN_LIB) tests/test_framework.h
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS_COMMON) -g $(SAN_FLAGS) -Itests $< $(LIB_SRCS) -o $@
+	$(CC) $(CFLAGS_COMMON) -g $(SAN_FLAGS) -Itests $< $(SAN_LIB) -o $@
 
 test-single-header: $(DIST_HDR)
 	@mkdir -p $(BUILD_DIR)/tests
