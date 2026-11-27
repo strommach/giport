@@ -4,5 +4,6 @@
 #include "common.h"
 #include "object.h"
 #include "config.h"
+#include "repo.h"
 
 #endif /* GITPORT_H */
