@@ -71,6 +71,32 @@ typedef struct gp_oid {
 } gp_oid;
 
 /**
+ * Parse a 40-character hexadecimal SHA-1 string into a gp_oid.
+ */
+GP_API gp_error_t gp_oid_from_hex(gp_oid *out, const char *hex);
+
+/**
+ * Format a gp_oid as a NUL-terminated 40-character lowercase hex string.
+ * `out_hex` must be at least GP_OID_HEX_SIZE (41) bytes.
+ */
+GP_API void gp_oid_to_hex(const gp_oid *oid, char out_hex[GP_OID_HEX_SIZE]);
+
+/**
+ * Lexicographically compare two OIDs (memcmp semantics).
+ */
+GP_API int gp_oid_cmp(const gp_oid *a, const gp_oid *b);
+
+/**
+ * Return true if two OIDs are identical.
+ */
+GP_API bool gp_oid_equal(const gp_oid *a, const gp_oid *b);
+
+/**
+ * Return true if all 20 bytes of the OID are zero.
+ */
+GP_API bool gp_oid_is_zero(const gp_oid *oid);
+
+/**
  * Return the gitport library version string (e.g. "0.1.0").
  */
 GP_API const char *gp_version_string(void);

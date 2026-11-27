@@ -23,12 +23,14 @@ INTERNAL_HEADERS = [
     "src/internal/common_internal.h",
     "src/internal/buf.h",
     "src/internal/platform.h",
+    "src/internal/sha1.h",
 ]
 
 SOURCES = [
     "src/error.c",
     "src/buf.c",
     "src/platform.c",
+    "src/sha1.c",
 ]
 
 # Strip local includes that are already inlined into the amalgamated header.
