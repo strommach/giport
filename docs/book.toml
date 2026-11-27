@@ -1,0 +1,26 @@
+[book]
+title = "gitport — Portable C99 Git Library"
+authors = ["isuckc"]
+description = "Documentation and API reference for gitport, a zero-dependency pure C99 library (and single-header library) for managing Git repositories directly from code."
+language = "en"
+src = "src"
+
+[build]
+build-dir = "book"
+create-missing = false
+
+[output.html]
+default-theme = "navy"
+preferred-dark-theme = "navy"
+git-repository-icon = "fa-github"
+no-section-label = false
+
+[output.html.search]
+enable = true
+limit-results = 30
+use-boolean-and = true
+boost-title = 2
+boost-hierarchy = 1
+boost-paragraph = 1
+expand = true
+heading-split-level = 3

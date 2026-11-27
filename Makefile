@@ -67,7 +67,7 @@ TEST_SRCS := \
 
 TEST_BINS := $(patsubst tests/%.c,$(BUILD_DIR)/tests/%,$(TEST_SRCS))
 
-.PHONY: all lib single-header test test-single-header clean
+.PHONY: all lib single-header test test-single-header docs clean
 
 all: lib single-header
 
@@ -115,5 +115,8 @@ test: $(TEST_BINS) test-single-header
 		./$$t || exit 1; \
 	done
 
+docs:
+	mdbook build docs
+
 clean:
-	rm -rf $(BUILD_DIR)
+	rm -rf $(BUILD_DIR) docs/book

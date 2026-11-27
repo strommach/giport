@@ -1,5 +1,6 @@
 # Build outputs
 build/
+docs/book/
 *.o
 *.obj
 *.a
