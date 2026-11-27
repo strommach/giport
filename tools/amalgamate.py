@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # Explicit topological ordering so dependencies always come first.
 PUBLIC_HEADERS = [
     "include/gitport/common.h",
+    "include/gitport/object.h",
 ]
 
 INTERNAL_HEADERS = [
@@ -33,6 +34,7 @@ SOURCES = [
     "src/platform.c",
     "src/sha1.c",
     "src/zlib.c",
+    "src/odb.c",
 ]
 
 # Strip local includes that are already inlined into the amalgamated header.
