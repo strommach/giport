@@ -26,7 +26,8 @@ LIB_SRCS := \
 	src/sha1.c \
 	src/zlib.c \
 	src/odb.c \
-	src/object.c
+	src/object.c \
+	src/config.c
 
 LIB_OBJS   := $(patsubst src/%.c,$(BUILD_DIR)/obj/%.o,$(LIB_SRCS))
 STATIC_LIB := $(BUILD_DIR)/libgitport.a
@@ -39,7 +40,8 @@ TEST_SRCS := \
 	tests/test_sha1.c \
 	tests/test_zlib.c \
 	tests/test_odb.c \
-	tests/test_object.c
+	tests/test_object.c \
+	tests/test_config.c
 
 TEST_BINS := $(patsubst tests/%.c,$(BUILD_DIR)/tests/%,$(TEST_SRCS))
 

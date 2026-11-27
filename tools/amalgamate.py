@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PUBLIC_HEADERS = [
     "include/gitport/common.h",
     "include/gitport/object.h",
+    "include/gitport/config.h",
 ]
 
 INTERNAL_HEADERS = [
@@ -36,6 +37,7 @@ SOURCES = [
     "src/zlib.c",
     "src/odb.c",
     "src/object.c",
+    "src/config.c",
 ]
 
 # Strip local includes that are already inlined into the amalgamated header.
