@@ -23,6 +23,7 @@ PUBLIC_HEADERS = [
     "include/gitport/ref.h",
     "include/gitport/index.h",
     "include/gitport/status.h",
+    "include/gitport/diff.h",
     "include/gitport/ops.h",
 ]
 
@@ -52,6 +53,7 @@ SOURCES = [
     "src/ignore.c",
     "src/index.c",
     "src/status.c",
+    "src/diff.c",
     "src/ops.c",
 ]
 

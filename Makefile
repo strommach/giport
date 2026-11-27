@@ -34,6 +34,7 @@ LIB_SRCS := \
 	src/ignore.c \
 	src/index.c \
 	src/status.c \
+	src/diff.c \
 	src/ops.c
 
 LIB_OBJS     := $(patsubst src/%.c,$(BUILD_DIR)/obj/%.o,$(LIB_SRCS))
@@ -58,7 +59,8 @@ TEST_SRCS := \
 	tests/test_index.c \
 	tests/test_status.c \
 	tests/test_ops_basic.c \
-	tests/test_log.c
+	tests/test_log.c \
+	tests/test_diff.c
 
 TEST_BINS := $(patsubst tests/%.c,$(BUILD_DIR)/tests/%,$(TEST_SRCS))
 

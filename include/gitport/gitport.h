@@ -8,6 +8,7 @@
 #include "ref.h"
 #include "index.h"
 #include "status.h"
+#include "diff.h"
 #include "ops.h"
 
 #endif /* GITPORT_H */
