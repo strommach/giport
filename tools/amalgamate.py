@@ -29,6 +29,7 @@ INTERNAL_HEADERS = [
     "src/internal/platform.h",
     "src/internal/sha1.h",
     "src/internal/zlib.h",
+    "src/internal/pack.h",
     "src/internal/repo_internal.h",
 ]
 
@@ -38,6 +39,7 @@ SOURCES = [
     "src/platform.c",
     "src/sha1.c",
     "src/zlib.c",
+    "src/pack.c",
     "src/odb.c",
     "src/object.c",
     "src/config.c",

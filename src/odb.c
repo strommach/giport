@@ -1,5 +1,6 @@
 #include "gitport/object.h"
 #include "internal/buf.h"
+#include "internal/pack.h"
 #include "internal/platform.h"
 #include "internal/sha1.h"
 #include "internal/zlib.h"
@@ -90,6 +91,9 @@ GP_API bool gp_odb_exists(const char *objects_dir, const gp_oid *oid) {
         exists = gp_fs_is_file(path.data);
     }
     gp_buf_free(&path);
+    if (!exists) {
+        exists = gp_pack_exists(objects_dir, oid);
+    }
     return exists;
 }
 
@@ -184,6 +188,16 @@ GP_API gp_error_t gp_odb_read(
 
     err = gp_odb_loose_path(&path, objects_dir, oid);
     if (err != GP_OK) goto cleanup;
+
+    if (!gp_fs_is_file(path.data)) {
+        err = gp_pack_read(objects_dir, oid, out);
+        if (err == GP_ERR_NOT_FOUND) {
+            char hex[GP_OID_HEX_SIZE];
+            gp_oid_to_hex(oid, hex);
+            err = gp_set_error(GP_ERR_NOT_FOUND, "object not found: %s", hex);
+        }
+        goto cleanup;
+    }
 
     err = gp_fs_read_file(path.data, &compressed);
     if (err != GP_OK) goto cleanup;

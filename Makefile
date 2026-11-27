@@ -25,6 +25,7 @@ LIB_SRCS := \
 	src/platform.c \
 	src/sha1.c \
 	src/zlib.c \
+	src/pack.c \
 	src/odb.c \
 	src/object.c \
 	src/config.c \
@@ -47,7 +48,8 @@ TEST_SRCS := \
 	tests/test_object.c \
 	tests/test_config.c \
 	tests/test_repo.c \
-	tests/test_ref.c
+	tests/test_ref.c \
+	tests/test_pack.c
 
 TEST_BINS := $(patsubst tests/%.c,$(BUILD_DIR)/tests/%,$(TEST_SRCS))
 
