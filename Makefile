@@ -21,7 +21,8 @@ DIST_HDR  := dist/gitport.h
 
 LIB_SRCS := \
 	src/error.c \
-	src/buf.c
+	src/buf.c \
+	src/platform.c
 
 LIB_OBJS   := $(patsubst src/%.c,$(BUILD_DIR)/obj/%.o,$(LIB_SRCS))
 STATIC_LIB := $(BUILD_DIR)/libgitport.a
@@ -29,7 +30,8 @@ SHARED_LIB := $(BUILD_DIR)/libgitport.$(SHARED_EXT)
 
 TEST_SRCS := \
 	tests/test_core.c \
-	tests/test_buf.c
+	tests/test_buf.c \
+	tests/test_platform.c
 
 TEST_BINS := $(patsubst tests/%.c,$(BUILD_DIR)/tests/%,$(TEST_SRCS))
 
