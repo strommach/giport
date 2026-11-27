@@ -378,3 +378,187 @@ cleanup:
     if (cfg_loaded) gp_config_free(&cfg);
     return err;
 }
+
+/* ============================================================================
+ * Commit History Walker (gp_log)
+ * ============================================================================ */
+
+typedef struct gp_oid_set {
+    gp_oid *items;
+    size_t  count;
+    size_t  cap;
+} gp_oid_set;
+
+static bool gp_oid_set_contains(const gp_oid_set *set, const gp_oid *oid) {
+    size_t i;
+    for (i = 0; i < set->count; i++) {
+        if (gp_oid_equal(&set->items[i], oid)) return true;
+    }
+    return false;
+}
+
+static gp_error_t gp_oid_set_add(gp_oid_set *set, const gp_oid *oid) {
+    if (gp_oid_set_contains(set, oid)) return GP_OK;
+    if (set->count == set->cap) {
+        size_t new_cap = set->cap ? set->cap * 2 : 32;
+        gp_oid *tmp = (gp_oid *)realloc(set->items, new_cap * sizeof(gp_oid));
+        if (!tmp) return gp_set_error(GP_ERR_NOMEM, "out of memory growing oid set");
+        set->items = tmp;
+        set->cap = new_cap;
+    }
+    set->items[set->count++] = *oid;
+    return GP_OK;
+}
+
+typedef struct gp_log_node {
+    gp_oid        oid;
+    gp_commit_obj commit;
+} gp_log_node;
+
+GP_API void gp_log_list_free(gp_log_list *list) {
+    size_t i;
+    if (!list) return;
+    for (i = 0; i < list->count; i++) {
+        gp_commit_free(&list->entries[i].commit);
+    }
+    free(list->entries);
+    list->entries = NULL;
+    list->count = 0;
+    list->cap = 0;
+}
+
+static gp_error_t gp_log_load_commit(const gp_repo *repo, const gp_oid *oid, gp_commit_obj *out) {
+    gp_raw_object raw;
+    gp_error_t err = gp_odb_read(repo->objects_dir, oid, &raw);
+    if (err != GP_OK) return err;
+    if (raw.type != GP_OBJ_COMMIT) {
+        gp_raw_object_free(&raw);
+        return gp_set_error(GP_ERR_INVALID_ARG, "object is not a commit");
+    }
+    err = gp_commit_parse(raw.data, raw.size, out);
+    gp_raw_object_free(&raw);
+    return err;
+}
+
+GP_API gp_error_t gp_log(
+    const gp_repo *repo,
+    const char    *start_rev,
+    size_t         max_count,
+    gp_log_list   *out
+) {
+    gp_oid start_oid;
+    gp_oid_set seen = { NULL, 0, 0 };
+    gp_log_node *frontier = NULL;
+    size_t f_count = 0, f_cap = 0;
+    gp_error_t err = GP_OK;
+    size_t i;
+
+    if (!repo || !out) {
+        return gp_set_error(GP_ERR_INVALID_ARG, "invalid gp_log arguments");
+    }
+    memset(out, 0, sizeof(*out));
+
+    err = gp_ref_dwim(repo, start_rev ? start_rev : "HEAD", &start_oid);
+    if (err != GP_OK) return err;
+
+    /* Peel tag if start_rev resolved to an annotated tag */
+    {
+        gp_raw_object raw;
+        int depth;
+        for (depth = 0; depth < 8; depth++) {
+            err = gp_odb_read(repo->objects_dir, &start_oid, &raw);
+            if (err != GP_OK) goto cleanup;
+            if (raw.type == GP_OBJ_TAG) {
+                gp_tag_obj tag;
+                err = gp_tag_parse(raw.data, raw.size, &tag);
+                gp_raw_object_free(&raw);
+                if (err != GP_OK) goto cleanup;
+                start_oid = tag.target;
+                gp_tag_free(&tag);
+            } else {
+                gp_raw_object_free(&raw);
+                break;
+            }
+        }
+    }
+
+    /* Seed frontier with start_oid */
+    f_cap = 16;
+    frontier = (gp_log_node *)malloc(f_cap * sizeof(gp_log_node));
+    if (!frontier) {
+        err = gp_set_error(GP_ERR_NOMEM, "out of memory allocating log frontier");
+        goto cleanup;
+    }
+
+    err = gp_log_load_commit(repo, &start_oid, &frontier[0].commit);
+    if (err != GP_OK) goto cleanup;
+    frontier[0].oid = start_oid;
+    f_count = 1;
+    err = gp_oid_set_add(&seen, &start_oid);
+    if (err != GP_OK) goto cleanup;
+
+    while (f_count > 0 && (max_count == 0 || out->count < max_count)) {
+        /* Pick node with highest committer timestamp */
+        size_t best = 0;
+        gp_log_node cur;
+        for (i = 1; i < f_count; i++) {
+            if (frontier[i].commit.committer.time > frontier[best].commit.committer.time) {
+                best = i;
+            }
+        }
+        cur = frontier[best];
+        frontier[best] = frontier[--f_count];
+
+        /* Append to output list */
+        if (out->count == out->cap) {
+            size_t new_cap = out->cap ? out->cap * 2 : 32;
+            gp_log_entry *tmp = (gp_log_entry *)realloc(out->entries, new_cap * sizeof(gp_log_entry));
+            if (!tmp) {
+                gp_commit_free(&cur.commit);
+                err = gp_set_error(GP_ERR_NOMEM, "out of memory growing log list");
+                goto cleanup;
+            }
+            out->entries = tmp;
+            out->cap = new_cap;
+        }
+        out->entries[out->count].oid = cur.oid;
+        out->entries[out->count].commit = cur.commit;
+        out->count++;
+
+        /* Enqueue unseen parents */
+        for (i = 0; i < cur.commit.parent_count; i++) {
+            const gp_oid *poid = &cur.commit.parents[i];
+            if (gp_oid_set_contains(&seen, poid)) continue;
+
+            if (f_count == f_cap) {
+                size_t new_cap = f_cap * 2;
+                gp_log_node *tmp = (gp_log_node *)realloc(frontier, new_cap * sizeof(gp_log_node));
+                if (!tmp) {
+                    err = gp_set_error(GP_ERR_NOMEM, "out of memory growing log frontier");
+                    goto cleanup;
+                }
+                frontier = tmp;
+                f_cap = new_cap;
+            }
+
+            err = gp_log_load_commit(repo, poid, &frontier[f_count].commit);
+            if (err != GP_OK) goto cleanup;
+            frontier[f_count].oid = *poid;
+            f_count++;
+
+            err = gp_oid_set_add(&seen, poid);
+            if (err != GP_OK) goto cleanup;
+        }
+    }
+
+cleanup:
+    for (i = 0; i < f_count; i++) {
+        gp_commit_free(&frontier[i].commit);
+    }
+    free(frontier);
+    free(seen.items);
+    if (err != GP_OK) {
+        gp_log_list_free(out);
+    }
+    return err;
+}
