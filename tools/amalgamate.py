@@ -31,6 +31,7 @@ INTERNAL_HEADERS = [
     "src/internal/zlib.h",
     "src/internal/pack.h",
     "src/internal/repo_internal.h",
+    "src/internal/ignore.h",
 ]
 
 SOURCES = [
@@ -45,6 +46,7 @@ SOURCES = [
     "src/config.c",
     "src/repo.c",
     "src/ref.c",
+    "src/ignore.c",
 ]
 
 # Strip local includes that are already inlined into the amalgamated header.
