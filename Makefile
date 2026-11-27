@@ -60,7 +60,8 @@ TEST_SRCS := \
 	tests/test_status.c \
 	tests/test_ops_basic.c \
 	tests/test_log.c \
-	tests/test_diff.c
+	tests/test_diff.c \
+	tests/test_branch_checkout.c
 
 TEST_BINS := $(patsubst tests/%.c,$(BUILD_DIR)/tests/%,$(TEST_SRCS))
 

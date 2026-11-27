@@ -65,6 +65,100 @@ GP_API gp_error_t gp_log(
  */
 GP_API void gp_log_list_free(gp_log_list *list);
 
+/* ============================================================================
+ * Branches & Tags
+ * ============================================================================ */
+
+/**
+ * List local branch short names (without "refs/heads/"). Free with gp_ref_list_free().
+ */
+GP_API gp_error_t gp_branch_list(const gp_repo *repo, char ***out_names, size_t *out_count);
+
+/**
+ * Get the current branch short name (caller must free `*out_name`).
+ * Returns GP_ERR_NOT_FOUND if HEAD is detached.
+ */
+GP_API gp_error_t gp_branch_current(const gp_repo *repo, char **out_name);
+
+/**
+ * Create a new local branch pointing to `start_rev` (or "HEAD" if NULL).
+ */
+GP_API gp_error_t gp_branch_create(
+    const gp_repo *repo,
+    const char    *name,
+    const char    *start_rev,
+    bool           force
+);
+
+/**
+ * Delete a local branch (fails if it is the currently checked-out branch).
+ */
+GP_API gp_error_t gp_branch_delete(const gp_repo *repo, const char *name);
+
+/**
+ * Rename a local branch (updates HEAD if renaming the current branch).
+ */
+GP_API gp_error_t gp_branch_rename(
+    const gp_repo *repo,
+    const char    *old_name,
+    const char    *new_name,
+    bool           force
+);
+
+/**
+ * List tag short names (without "refs/tags/"). Free with gp_ref_list_free().
+ */
+GP_API gp_error_t gp_tag_list(const gp_repo *repo, char ***out_names, size_t *out_count);
+
+/**
+ * Create a lightweight tag pointing to `target_rev` (or "HEAD" if NULL).
+ */
+GP_API gp_error_t gp_tag_create_lightweight(
+    const gp_repo *repo,
+    const char    *name,
+    const char    *target_rev,
+    bool           force
+);
+
+/**
+ * Create an annotated tag object and ref pointing to `target_rev` (or "HEAD" if NULL).
+ */
+GP_API gp_error_t gp_tag_create_annotated(
+    const gp_repo      *repo,
+    const char         *name,
+    const char         *target_rev,
+    const char         *message,
+    const gp_signature *tagger,
+    bool                force,
+    gp_oid             *out_tag_oid
+);
+
+/**
+ * Delete a tag reference.
+ */
+GP_API gp_error_t gp_tag_delete(const gp_repo *repo, const char *name);
+
+/* ============================================================================
+ * Checkout & Reset
+ * ============================================================================ */
+
+typedef enum gp_reset_mode_t {
+    GP_RESET_SOFT  = 0,
+    GP_RESET_MIXED = 1,
+    GP_RESET_HARD  = 2
+} gp_reset_mode_t;
+
+/**
+ * Switch branches or detach HEAD to `target` (branch name, tag, or commit rev).
+ * Rejects with GP_ERR_DIRTY if tracked changes exist unless `force` is true.
+ */
+GP_API gp_error_t gp_checkout(const gp_repo *repo, const char *target, bool force);
+
+/**
+ * Reset current HEAD (and optionally index / working tree) to `target_rev`.
+ */
+GP_API gp_error_t gp_reset(const gp_repo *repo, const char *target_rev, gp_reset_mode_t mode);
+
 #ifdef __cplusplus
 }
 #endif
