@@ -35,6 +35,7 @@ SOURCES = [
     "src/sha1.c",
     "src/zlib.c",
     "src/odb.c",
+    "src/object.c",
 ]
 
 # Strip local includes that are already inlined into the amalgamated header.

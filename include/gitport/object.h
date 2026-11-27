@@ -81,6 +81,72 @@ GP_API gp_error_t gp_odb_read(
  */
 GP_API void gp_raw_object_free(gp_raw_object *obj);
 
+/* ============================================================================
+ * Structured Git Objects: Signature, Tree, Commit, Tag
+ * ============================================================================ */
+
+/* Standard Git file modes */
+#define GP_MODE_TREE    0040000u
+#define GP_MODE_BLOB    0100644u
+#define GP_MODE_EXEC    0100755u
+#define GP_MODE_SYMLINK 0120000u
+#define GP_MODE_GITLINK 0160000u
+
+typedef struct gp_signature {
+    char   *name;
+    char   *email;
+    int64_t time;              /* Unix timestamp (seconds since epoch, UTC) */
+    int32_t tz_offset_minutes; /* Timezone offset in minutes (e.g. -360 for -0600) */
+} gp_signature;
+
+typedef struct gp_tree_entry {
+    uint32_t mode;
+    char    *name;
+    gp_oid   oid;
+} gp_tree_entry;
+
+typedef struct gp_tree {
+    gp_tree_entry *entries;
+    size_t         count;
+} gp_tree;
+
+typedef struct gp_commit_obj {
+    gp_oid       tree;
+    gp_oid      *parents;
+    size_t       parent_count;
+    gp_signature author;
+    gp_signature committer;
+    char        *message;
+} gp_commit_obj;
+
+typedef struct gp_tag_obj {
+    gp_oid           target;
+    gp_object_type_t target_type;
+    char            *name;
+    gp_signature     tagger;
+    bool             has_tagger;
+    char            *message;
+} gp_tag_obj;
+
+/* Tree API */
+GP_API gp_error_t gp_tree_parse(const void *data, size_t size, gp_tree *out);
+GP_API gp_error_t gp_tree_serialize(const gp_tree *tree, uint8_t **out_data, size_t *out_size);
+GP_API const gp_tree_entry *gp_tree_find(const gp_tree *tree, const char *name);
+GP_API void gp_tree_free(gp_tree *tree);
+
+/* Commit API */
+GP_API gp_error_t gp_commit_parse(const void *data, size_t size, gp_commit_obj *out);
+GP_API gp_error_t gp_commit_serialize(const gp_commit_obj *commit, uint8_t **out_data, size_t *out_size);
+GP_API void gp_commit_free(gp_commit_obj *commit);
+
+/* Tag API */
+GP_API gp_error_t gp_tag_parse(const void *data, size_t size, gp_tag_obj *out);
+GP_API gp_error_t gp_tag_serialize(const gp_tag_obj *tag, uint8_t **out_data, size_t *out_size);
+GP_API void gp_tag_free(gp_tag_obj *tag);
+
+/* Signature helper */
+GP_API void gp_signature_free(gp_signature *sig);
+
 #ifdef __cplusplus
 }
 #endif
