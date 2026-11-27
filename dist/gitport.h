@@ -303,6 +303,273 @@ GP_API void gp_signature_free(gp_signature *sig);
 #endif /* GITPORT_OBJECT_H */
 /* --- END include/gitport/object.h --- */
 
+/* --- BEGIN include/gitport/config.h --- */
+#ifndef GITPORT_CONFIG_H
+#define GITPORT_CONFIG_H
+
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct gp_config_entry {
+    char *section;
+    char *subsection; /* NULL if no subsection */
+    char *key;
+    char *value;
+} gp_config_entry;
+
+typedef struct gp_config {
+    gp_config_entry *entries;
+    size_t           count;
+    size_t           cap;
+} gp_config;
+
+/**
+ * Initialize an empty gp_config structure.
+ */
+GP_API void gp_config_init(gp_config *cfg);
+
+/**
+ * Free all memory owned by a gp_config.
+ */
+GP_API void gp_config_free(gp_config *cfg);
+
+/**
+ * Parse Git INI-style config text into `cfg`.
+ */
+GP_API gp_error_t gp_config_parse(const char *text, size_t len, gp_config *cfg);
+
+/**
+ * Load and parse a Git config file from disk.
+ */
+GP_API gp_error_t gp_config_load(const char *path, gp_config *cfg);
+
+/**
+ * Atomically save `cfg` to `path` in canonical Git INI format.
+ */
+GP_API gp_error_t gp_config_save(const char *path, const gp_config *cfg);
+
+/**
+ * Look up a config value (section and key are case-insensitive; subsection is case-sensitive).
+ * Returns the last matching value, or NULL if not found.
+ */
+GP_API const char *gp_config_get(
+    const gp_config *cfg,
+    const char      *section,
+    const char      *subsection,
+    const char      *key
+);
+
+/**
+ * Look up a boolean config value ("true"/"yes"/"on"/"1" vs "false"/"no"/"off"/"0").
+ */
+GP_API bool gp_config_get_bool(
+    const gp_config *cfg,
+    const char      *section,
+    const char      *subsection,
+    const char      *key,
+    bool             default_val
+);
+
+/**
+ * Set (or update) a config entry.
+ */
+GP_API gp_error_t gp_config_set(
+    gp_config  *cfg,
+    const char *section,
+    const char *subsection,
+    const char *key,
+    const char *value
+);
+
+/**
+ * Remove a config entry. Returns GP_OK if removed, GP_ERR_NOT_FOUND if absent.
+ */
+GP_API gp_error_t gp_config_unset(
+    gp_config  *cfg,
+    const char *section,
+    const char *subsection,
+    const char *key
+);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* GITPORT_CONFIG_H */
+/* --- END include/gitport/config.h --- */
+
+/* --- BEGIN include/gitport/repo.h --- */
+#ifndef GITPORT_REPO_H
+#define GITPORT_REPO_H
+
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/**
+ * Opaque Git repository handle.
+ */
+typedef struct gp_repo gp_repo;
+
+/**
+ * Initialize a new Git repository at `path`.
+ * If `bare` is false, creates `<path>/.git/...`; otherwise creates a bare repository directly in `path`.
+ * Default initial branch is `main`.
+ */
+GP_API gp_error_t gp_repo_init(gp_repo **out, const char *path, bool bare);
+
+/**
+ * Open an existing Git repository at `path` (either a working directory containing `.git`,
+ * a `.git` directory directly, a gitfile `.git` pointing to a gitdir, or a bare repo).
+ */
+GP_API gp_error_t gp_repo_open(gp_repo **out, const char *path);
+
+/**
+ * Discover and open a Git repository by walking upward from `start_path`
+ * (or the current working directory if `start_path` is NULL).
+ */
+GP_API gp_error_t gp_repo_discover(gp_repo **out, const char *start_path);
+
+/**
+ * Free a repository handle and all associated resources.
+ */
+GP_API void gp_repo_free(gp_repo *repo);
+
+/**
+ * Return the path to the `.git` directory (or repo root for bare repos).
+ */
+GP_API const char *gp_repo_git_dir(const gp_repo *repo);
+
+/**
+ * Return the working tree root directory, or NULL if the repository is bare.
+ */
+GP_API const char *gp_repo_workdir(const gp_repo *repo);
+
+/**
+ * Return the path to `<git_dir>/objects`.
+ */
+GP_API const char *gp_repo_objects_dir(const gp_repo *repo);
+
+/**
+ * Return true if the repository is bare.
+ */
+GP_API bool gp_repo_is_bare(const gp_repo *repo);
+
+/**
+ * Load (or reload) the repository's `.git/config` into `out_cfg`.
+ */
+GP_API gp_error_t gp_repo_load_config(const gp_repo *repo, gp_config *out_cfg);
+
+/**
+ * Save `cfg` back to the repository's `.git/config`.
+ */
+GP_API gp_error_t gp_repo_save_config(const gp_repo *repo, const gp_config *cfg);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* GITPORT_REPO_H */
+/* --- END include/gitport/repo.h --- */
+
+/* --- BEGIN include/gitport/ref.h --- */
+#ifndef GITPORT_REF_H
+#define GITPORT_REF_H
+
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum gp_ref_type_t {
+    GP_REF_DIRECT   = 1,
+    GP_REF_SYMBOLIC = 2
+} gp_ref_type_t;
+
+typedef struct gp_ref {
+    char         *name;
+    gp_ref_type_t type;
+    gp_oid        oid;           /* Valid when type == GP_REF_DIRECT */
+    char         *symref_target; /* Valid when type == GP_REF_SYMBOLIC */
+} gp_ref;
+
+/**
+ * Look up a reference by full name (e.g. "HEAD", "refs/heads/main", "refs/tags/v1.0").
+ * Checks loose refs first, then falls back to packed-refs.
+ * Does not peel symbolic refs.
+ */
+GP_API gp_error_t gp_ref_lookup(const gp_repo *repo, const char *name, gp_ref *out);
+
+/**
+ * Resolve a reference name (following symbolic refs) to its target OID.
+ */
+GP_API gp_error_t gp_ref_resolve(const gp_repo *repo, const char *name, gp_oid *out_oid);
+
+/**
+ * Resolve a human-friendly revision specifier ("Do What I Mean"):
+ * accepts full 40-hex OIDs, HEAD, full ref names, short branch/tag names,
+ * and parent suffixes (~N, ^).
+ */
+GP_API gp_error_t gp_ref_dwim(const gp_repo *repo, const char *spec, gp_oid *out_oid);
+
+/**
+ * Atomically create or update a direct reference to `oid`.
+ * If `reflog_msg` is non-NULL, appends an entry to `.git/logs/<name>`.
+ */
+GP_API gp_error_t gp_ref_write_direct(
+    const gp_repo      *repo,
+    const char         *name,
+    const gp_oid       *oid,
+    const char         *reflog_msg,
+    const gp_signature *sig
+);
+
+/**
+ * Atomically create or update a symbolic reference (e.g. HEAD -> refs/heads/main).
+ */
+GP_API gp_error_t gp_ref_write_symbolic(
+    const gp_repo *repo,
+    const char    *name,
+    const char    *target
+);
+
+/**
+ * Delete a reference (both loose and packed-refs if present).
+ */
+GP_API gp_error_t gp_ref_delete(const gp_repo *repo, const char *name);
+
+/**
+ * List all references matching `prefix` (e.g. "refs/heads/", "refs/tags/", or NULL/"refs/" for all).
+ * Results are deduplicated and sorted alphabetically.
+ * Free with gp_ref_list_free().
+ */
+GP_API gp_error_t gp_ref_list(
+    const gp_repo *repo,
+    const char    *prefix,
+    char        ***out_names,
+    size_t        *out_count
+);
+
+/**
+ * Free a gp_ref struct.
+ */
+GP_API void gp_ref_free(gp_ref *ref);
+
+/**
+ * Free a reference name list returned by gp_ref_list().
+ */
+GP_API void gp_ref_list_free(char **names, size_t count);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* GITPORT_REF_H */
+/* --- END include/gitport/ref.h --- */
+
 #endif /* GITPORT_SINGLE_HEADER_H */
 
 #ifdef GITPORT_IMPLEMENTATION
@@ -494,6 +761,21 @@ GP_INTERNAL gp_error_t gp_zlib_deflate(
 
 #endif /* GITPORT_INTERNAL_ZLIB_H */
 /* --- END src/internal/zlib.h --- */
+
+/* --- BEGIN src/internal/repo_internal.h --- */
+#ifndef GITPORT_INTERNAL_REPO_H
+#define GITPORT_INTERNAL_REPO_H
+
+
+struct gp_repo {
+    char *git_dir;
+    char *workdir;     /* NULL for bare repos */
+    char *objects_dir;
+    bool  is_bare;
+};
+
+#endif /* GITPORT_INTERNAL_REPO_H */
+/* --- END src/internal/repo_internal.h --- */
 
 /* --- BEGIN src/error.c --- */
 #include <stdarg.h>
@@ -3075,6 +3357,1585 @@ GP_API void gp_tag_free(gp_tag_obj *tag) {
     tag->message = NULL;
 }
 /* --- END src/object.c --- */
+
+/* --- BEGIN src/config.c --- */
+#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
+
+static char *gp_cfg_strdup(const char *s) {
+    size_t n;
+    char *copy;
+    if (!s) return NULL;
+    n = strlen(s);
+    copy = (char *)malloc(n + 1);
+    if (!copy) return NULL;
+    memcpy(copy, s, n + 1);
+    return copy;
+}
+
+static char *gp_cfg_strdup_lower(const char *s, size_t n) {
+    char *copy = (char *)malloc(n + 1);
+    size_t i;
+    if (!copy) return NULL;
+    for (i = 0; i < n; i++) {
+        copy[i] = (char)tolower((unsigned char)s[i]);
+    }
+    copy[n] = '\0';
+    return copy;
+}
+
+static int gp_strcasecmp_local(const char *a, const char *b) {
+    while (*a && *b) {
+        int ca = tolower((unsigned char)*a);
+        int cb = tolower((unsigned char)*b);
+        if (ca != cb) return ca - cb;
+        a++;
+        b++;
+    }
+    return tolower((unsigned char)*a) - tolower((unsigned char)*b);
+}
+
+static bool gp_cfg_entry_matches(
+    const gp_config_entry *e,
+    const char *section,
+    const char *subsection,
+    const char *key
+) {
+    if (gp_strcasecmp_local(e->section, section) != 0) return false;
+    if (gp_strcasecmp_local(e->key, key) != 0) return false;
+    if (!e->subsection && !subsection) return true;
+    if (!e->subsection || !subsection) return false;
+    return strcmp(e->subsection, subsection) == 0;
+}
+
+GP_API void gp_config_init(gp_config *cfg) {
+    if (!cfg) return;
+    cfg->entries = NULL;
+    cfg->count = 0;
+    cfg->cap = 0;
+}
+
+GP_API void gp_config_free(gp_config *cfg) {
+    size_t i;
+    if (!cfg) return;
+    for (i = 0; i < cfg->count; i++) {
+        free(cfg->entries[i].section);
+        free(cfg->entries[i].subsection);
+        free(cfg->entries[i].key);
+        free(cfg->entries[i].value);
+    }
+    free(cfg->entries);
+    cfg->entries = NULL;
+    cfg->count = 0;
+    cfg->cap = 0;
+}
+
+static gp_error_t gp_cfg_append_raw(
+    gp_config  *cfg,
+    const char *section,
+    const char *subsection,
+    const char *key,
+    const char *value
+) {
+    gp_config_entry *e;
+    if (cfg->count == cfg->cap) {
+        size_t new_cap = cfg->cap ? cfg->cap * 2 : 16;
+        gp_config_entry *tmp = (gp_config_entry *)realloc(cfg->entries, new_cap * sizeof(gp_config_entry));
+        if (!tmp) {
+            return gp_set_error(GP_ERR_NOMEM, "out of memory growing config");
+        }
+        cfg->entries = tmp;
+        cfg->cap = new_cap;
+    }
+
+    e = &cfg->entries[cfg->count];
+    e->section = gp_cfg_strdup_lower(section, strlen(section));
+    e->subsection = subsection ? gp_cfg_strdup(subsection) : NULL;
+    e->key = gp_cfg_strdup_lower(key, strlen(key));
+    e->value = gp_cfg_strdup(value ? value : "");
+
+    if (!e->section || (subsection && !e->subsection) || !e->key || !e->value) {
+        free(e->section);
+        free(e->subsection);
+        free(e->key);
+        free(e->value);
+        return gp_set_error(GP_ERR_NOMEM, "out of memory copying config entry");
+    }
+
+    cfg->count++;
+    return GP_OK;
+}
+
+GP_API gp_error_t gp_config_parse(const char *text, size_t len, gp_config *cfg) {
+    const char *p = text;
+    const char *end = text + len;
+    char *cur_section = NULL;
+    char *cur_subsection = NULL;
+    gp_error_t err = GP_OK;
+
+    if (!cfg || (len > 0 && !text)) {
+        return gp_set_error(GP_ERR_INVALID_ARG, "invalid config_parse arguments");
+    }
+
+    while (p < end) {
+        const char *nl = (const char *)memchr(p, '\n', (size_t)(end - p));
+        const char *line_end = nl ? nl : end;
+        const char *s = p;
+
+        if (line_end > s && *(line_end - 1) == '\r') {
+            line_end--;
+        }
+        while (s < line_end && (*s == ' ' || *s == '\t')) s++;
+
+        if (s == line_end || *s == '#' || *s == ';') {
+            p = nl ? nl + 1 : end;
+            continue;
+        }
+
+        if (*s == '[') {
+            /* Section header: [section] or [section "subsection"] */
+            const char *close = (const char *)memchr(s + 1, ']', (size_t)(line_end - (s + 1)));
+            const char *sec_start = s + 1;
+            const char *sec_end;
+            const char *quote;
+
+            if (!close) {
+                err = gp_set_error(GP_ERR_CORRUPT, "unterminated config section header");
+                goto cleanup;
+            }
+
+            free(cur_section);
+            free(cur_subsection);
+            cur_section = NULL;
+            cur_subsection = NULL;
+
+            quote = (const char *)memchr(sec_start, '"', (size_t)(close - sec_start));
+            if (quote) {
+                gp_buf sub = GP_BUF_INIT;
+                const char *q = quote + 1;
+                sec_end = quote;
+                while (sec_end > sec_start && (sec_end[-1] == ' ' || sec_end[-1] == '\t')) {
+                    sec_end--;
+                }
+                while (q < close && *q != '"') {
+                    if (*q == '\\' && q + 1 < close) {
+                        q++;
+                    }
+                    err = gp_buf_putc(&sub, *q++);
+                    if (err != GP_OK) {
+                        gp_buf_free(&sub);
+                        goto cleanup;
+                    }
+                }
+                cur_subsection = gp_buf_detach(&sub, NULL);
+            } else {
+                sec_end = close;
+                while (sec_end > sec_start && (sec_end[-1] == ' ' || sec_end[-1] == '\t')) {
+                    sec_end--;
+                }
+            }
+
+            cur_section = gp_cfg_strdup_lower(sec_start, (size_t)(sec_end - sec_start));
+            if (!cur_section) {
+                err = gp_set_error(GP_ERR_NOMEM, "out of memory parsing section");
+                goto cleanup;
+            }
+        } else if (cur_section) {
+            /* key = value  OR  boolean key without '=' */
+            const char *eq = (const char *)memchr(s, '=', (size_t)(line_end - s));
+            const char *key_end;
+            char *key = NULL;
+            gp_buf val = GP_BUF_INIT;
+
+            if (eq) {
+                const char *v = eq + 1;
+                bool in_quotes = false;
+                key_end = eq;
+                while (key_end > s && (key_end[-1] == ' ' || key_end[-1] == '\t')) {
+                    key_end--;
+                }
+                key = gp_cfg_strdup_lower(s, (size_t)(key_end - s));
+                if (!key) {
+                    err = gp_set_error(GP_ERR_NOMEM, "out of memory parsing key");
+                    goto cleanup;
+                }
+
+                while (v < line_end && (*v == ' ' || *v == '\t')) v++;
+                while (v < line_end) {
+                    if (!in_quotes && (*v == '#' || *v == ';')) {
+                        break;
+                    }
+                    if (*v == '"') {
+                        in_quotes = !in_quotes;
+                        v++;
+                        continue;
+                    }
+                    if (*v == '\\' && v + 1 < line_end) {
+                        v++;
+                        switch (*v) {
+                            case 'n':  err = gp_buf_putc(&val, '\n'); break;
+                            case 't':  err = gp_buf_putc(&val, '\t'); break;
+                            case 'b':  err = gp_buf_putc(&val, '\b'); break;
+                            default:   err = gp_buf_putc(&val, *v);   break;
+                        }
+                        if (err != GP_OK) { free(key); gp_buf_free(&val); goto cleanup; }
+                        v++;
+                        continue;
+                    }
+                    err = gp_buf_putc(&val, *v++);
+                    if (err != GP_OK) { free(key); gp_buf_free(&val); goto cleanup; }
+                }
+
+                /* Trim trailing unquoted whitespace */
+                while (val.len > 0 && (val.data[val.len - 1] == ' ' || val.data[val.len - 1] == '\t')) {
+                    val.data[--val.len] = '\0';
+                }
+
+                err = gp_cfg_append_raw(cfg, cur_section, cur_subsection, key, val.data ? val.data : "");
+                free(key);
+                gp_buf_free(&val);
+                if (err != GP_OK) goto cleanup;
+            } else {
+                /* Implicit boolean true */
+                key_end = line_end;
+                while (key_end > s && (key_end[-1] == ' ' || key_end[-1] == '\t')) {
+                    key_end--;
+                }
+                key = gp_cfg_strdup_lower(s, (size_t)(key_end - s));
+                if (!key) {
+                    err = gp_set_error(GP_ERR_NOMEM, "out of memory parsing boolean key");
+                    goto cleanup;
+                }
+                err = gp_cfg_append_raw(cfg, cur_section, cur_subsection, key, "true");
+                free(key);
+                if (err != GP_OK) goto cleanup;
+            }
+        }
+
+        p = nl ? nl + 1 : end;
+    }
+
+cleanup:
+    free(cur_section);
+    free(cur_subsection);
+    return err;
+}
+
+GP_API gp_error_t gp_config_load(const char *path, gp_config *cfg) {
+    gp_buf raw = GP_BUF_INIT;
+    gp_error_t err;
+
+    if (!path || !cfg) {
+        return gp_set_error(GP_ERR_INVALID_ARG, "invalid config_load arguments");
+    }
+
+    gp_config_init(cfg);
+    err = gp_fs_read_file(path, &raw);
+    if (err != GP_OK) {
+        gp_buf_free(&raw);
+        return err;
+    }
+
+    err = gp_config_parse(raw.data, raw.len, cfg);
+    gp_buf_free(&raw);
+    if (err != GP_OK) {
+        gp_config_free(cfg);
+    }
+    return err;
+}
+
+GP_API gp_error_t gp_config_save(const char *path, const gp_config *cfg) {
+    gp_buf out = GP_BUF_INIT;
+    gp_lockfile lock = GP_LOCKFILE_INIT;
+    bool *written = NULL;
+    size_t i, j;
+    gp_error_t err = GP_OK;
+
+    if (!path || !cfg) {
+        return gp_set_error(GP_ERR_INVALID_ARG, "invalid config_save arguments");
+    }
+
+    if (cfg->count > 0) {
+        written = (bool *)calloc(cfg->count, sizeof(bool));
+        if (!written) {
+            return gp_set_error(GP_ERR_NOMEM, "out of memory saving config");
+        }
+    }
+
+    for (i = 0; i < cfg->count; i++) {
+        const gp_config_entry *sec = &cfg->entries[i];
+        if (written[i]) continue;
+
+        if (sec->subsection) {
+            err = gp_buf_printf(&out, "[%s \"%s\"]\n", sec->section, sec->subsection);
+        } else {
+            err = gp_buf_printf(&out, "[%s]\n", sec->section);
+        }
+        if (err != GP_OK) goto cleanup;
+
+        for (j = i; j < cfg->count; j++) {
+            const gp_config_entry *e = &cfg->entries[j];
+            if (written[j]) continue;
+            if (strcmp(e->section, sec->section) != 0) continue;
+            if ((e->subsection == NULL) != (sec->subsection == NULL)) continue;
+            if (e->subsection && strcmp(e->subsection, sec->subsection) != 0) continue;
+
+            err = gp_buf_printf(&out, "\t%s = %s\n", e->key, e->value);
+            if (err != GP_OK) goto cleanup;
+            written[j] = true;
+        }
+    }
+
+    err = gp_lockfile_acquire(&lock, path);
+    if (err != GP_OK) goto cleanup;
+    err = gp_lockfile_write(&lock, out.data ? out.data : "", out.len);
+    if (err != GP_OK) {
+        gp_lockfile_rollback(&lock);
+        goto cleanup;
+    }
+    err = gp_lockfile_commit(&lock);
+
+cleanup:
+    free(written);
+    gp_buf_free(&out);
+    return err;
+}
+
+GP_API const char *gp_config_get(
+    const gp_config *cfg,
+    const char      *section,
+    const char      *subsection,
+    const char      *key
+) {
+    const char *result = NULL;
+    size_t i;
+    if (!cfg || !section || !key) return NULL;
+    for (i = 0; i < cfg->count; i++) {
+        if (gp_cfg_entry_matches(&cfg->entries[i], section, subsection, key)) {
+            result = cfg->entries[i].value;
+        }
+    }
+    return result;
+}
+
+GP_API bool gp_config_get_bool(
+    const gp_config *cfg,
+    const char      *section,
+    const char      *subsection,
+    const char      *key,
+    bool             default_val
+) {
+    const char *val = gp_config_get(cfg, section, subsection, key);
+    if (!val) return default_val;
+    if (gp_strcasecmp_local(val, "true") == 0 ||
+        gp_strcasecmp_local(val, "yes") == 0 ||
+        gp_strcasecmp_local(val, "on") == 0 ||
+        strcmp(val, "1") == 0) {
+        return true;
+    }
+    if (gp_strcasecmp_local(val, "false") == 0 ||
+        gp_strcasecmp_local(val, "no") == 0 ||
+        gp_strcasecmp_local(val, "off") == 0 ||
+        strcmp(val, "0") == 0) {
+        return false;
+    }
+    return default_val;
+}
+
+GP_API gp_error_t gp_config_set(
+    gp_config  *cfg,
+    const char *section,
+    const char *subsection,
+    const char *key,
+    const char *value
+) {
+    size_t i;
+    if (!cfg || !section || !key || !value) {
+        return gp_set_error(GP_ERR_INVALID_ARG, "invalid config_set arguments");
+    }
+
+    for (i = 0; i < cfg->count; i++) {
+        if (gp_cfg_entry_matches(&cfg->entries[i], section, subsection, key)) {
+            char *copy = gp_cfg_strdup(value);
+            if (!copy) return gp_set_error(GP_ERR_NOMEM, "out of memory updating config value");
+            free(cfg->entries[i].value);
+            cfg->entries[i].value = copy;
+            return GP_OK;
+        }
+    }
+
+    return gp_cfg_append_raw(cfg, section, subsection, key, value);
+}
+
+GP_API gp_error_t gp_config_unset(
+    gp_config  *cfg,
+    const char *section,
+    const char *subsection,
+    const char *key
+) {
+    size_t i;
+    bool removed = false;
+    if (!cfg || !section || !key) {
+        return gp_set_error(GP_ERR_INVALID_ARG, "invalid config_unset arguments");
+    }
+
+    for (i = 0; i < cfg->count; ) {
+        if (gp_cfg_entry_matches(&cfg->entries[i], section, subsection, key)) {
+            free(cfg->entries[i].section);
+            free(cfg->entries[i].subsection);
+            free(cfg->entries[i].key);
+            free(cfg->entries[i].value);
+            if (i + 1 < cfg->count) {
+                memmove(&cfg->entries[i], &cfg->entries[i + 1],
+                        (cfg->count - i - 1) * sizeof(gp_config_entry));
+            }
+            cfg->count--;
+            removed = true;
+        } else {
+            i++;
+        }
+    }
+    return removed ? GP_OK : GP_ERR_NOT_FOUND;
+}
+/* --- END src/config.c --- */
+
+/* --- BEGIN src/repo.c --- */
+#include <stdlib.h>
+#include <string.h>
+
+static char *gp_repo_strdup(const char *s) {
+    size_t n;
+    char *copy;
+    if (!s) return NULL;
+    n = strlen(s);
+    copy = (char *)malloc(n + 1);
+    if (!copy) return NULL;
+    memcpy(copy, s, n + 1);
+    return copy;
+}
+
+static bool gp_is_valid_git_dir(const char *dir) {
+    gp_buf head = GP_BUF_INIT;
+    gp_buf objs = GP_BUF_INIT;
+    gp_buf refs = GP_BUF_INIT;
+    bool ok = false;
+
+    if (gp_path_join(&head, dir, "HEAD") == GP_OK &&
+        gp_path_join(&objs, dir, "objects") == GP_OK &&
+        gp_path_join(&refs, dir, "refs") == GP_OK) {
+        ok = gp_fs_is_file(head.data) &&
+             gp_fs_is_dir(objs.data) &&
+             gp_fs_is_dir(refs.data);
+    }
+
+    gp_buf_free(&head);
+    gp_buf_free(&objs);
+    gp_buf_free(&refs);
+    return ok;
+}
+
+static gp_error_t gp_repo_alloc(gp_repo **out, const char *git_dir, const char *workdir, bool is_bare) {
+    gp_repo *r;
+    gp_buf norm_git = GP_BUF_INIT;
+    gp_buf norm_work = GP_BUF_INIT;
+    gp_buf objs = GP_BUF_INIT;
+    gp_error_t err;
+
+    r = (gp_repo *)calloc(1, sizeof(gp_repo));
+    if (!r) return gp_set_error(GP_ERR_NOMEM, "out of memory allocating gp_repo");
+
+    err = gp_path_normalize(&norm_git, git_dir);
+    if (err != GP_OK) goto fail;
+
+    err = gp_path_join(&objs, norm_git.data, "objects");
+    if (err != GP_OK) goto fail;
+
+    r->git_dir = gp_repo_strdup(norm_git.data);
+    r->objects_dir = gp_repo_strdup(objs.data);
+    r->is_bare = is_bare;
+
+    if (!is_bare && workdir) {
+        err = gp_path_normalize(&norm_work, workdir);
+        if (err != GP_OK) goto fail;
+        r->workdir = gp_repo_strdup(norm_work.data);
+        if (!r->workdir) {
+            err = gp_set_error(GP_ERR_NOMEM, "out of memory copying workdir");
+            goto fail;
+        }
+    }
+
+    if (!r->git_dir || !r->objects_dir) {
+        err = gp_set_error(GP_ERR_NOMEM, "out of memory copying repo paths");
+        goto fail;
+    }
+
+    gp_buf_free(&norm_git);
+    gp_buf_free(&norm_work);
+    gp_buf_free(&objs);
+    *out = r;
+    return GP_OK;
+
+fail:
+    gp_buf_free(&norm_git);
+    gp_buf_free(&norm_work);
+    gp_buf_free(&objs);
+    gp_repo_free(r);
+    return err;
+}
+
+GP_API gp_error_t gp_repo_init(gp_repo **out, const char *path, bool bare) {
+    gp_buf git_dir = GP_BUF_INIT;
+    gp_buf sub = GP_BUF_INIT;
+    gp_buf cfg_path = GP_BUF_INIT;
+    gp_buf head_path = GP_BUF_INIT;
+    gp_config cfg;
+    gp_error_t err;
+
+    if (!out || !path || path[0] == '\0') {
+        return gp_set_error(GP_ERR_INVALID_ARG, "invalid repo_init arguments");
+    }
+    *out = NULL;
+    gp_config_init(&cfg);
+
+    if (bare) {
+        err = gp_path_normalize(&git_dir, path);
+    } else {
+        err = gp_path_join(&git_dir, path, ".git");
+    }
+    if (err != GP_OK) goto cleanup;
+
+    /* Create standard .git directory tree */
+    err = gp_fs_mkdir_p(git_dir.data);
+    if (err != GP_OK) goto cleanup;
+
+    err = gp_path_join(&sub, git_dir.data, "objects/info");
+    if (err != GP_OK) goto cleanup;
+    err = gp_fs_mkdir_p(sub.data);
+    if (err != GP_OK) goto cleanup;
+
+    err = gp_path_join(&sub, git_dir.data, "objects/pack");
+    if (err != GP_OK) goto cleanup;
+    err = gp_fs_mkdir_p(sub.data);
+    if (err != GP_OK) goto cleanup;
+
+    err = gp_path_join(&sub, git_dir.data, "refs/heads");
+    if (err != GP_OK) goto cleanup;
+    err = gp_fs_mkdir_p(sub.data);
+    if (err != GP_OK) goto cleanup;
+
+    err = gp_path_join(&sub, git_dir.data, "refs/tags");
+    if (err != GP_OK) goto cleanup;
+    err = gp_fs_mkdir_p(sub.data);
+    if (err != GP_OK) goto cleanup;
+
+    /* Write HEAD if not already present (re-init safe) */
+    err = gp_path_join(&head_path, git_dir.data, "HEAD");
+    if (err != GP_OK) goto cleanup;
+    if (!gp_fs_exists(head_path.data)) {
+        const char *head_content = "ref: refs/heads/main\n";
+        err = gp_fs_write_file(head_path.data, head_content, strlen(head_content), 0644);
+        if (err != GP_OK) goto cleanup;
+    }
+
+    /* Write default config if not already present */
+    err = gp_path_join(&cfg_path, git_dir.data, "config");
+    if (err != GP_OK) goto cleanup;
+    if (!gp_fs_exists(cfg_path.data)) {
+        err = gp_config_set(&cfg, "core", NULL, "repositoryformatversion", "0");
+        if (err != GP_OK) goto cleanup;
+        err = gp_config_set(&cfg, "core", NULL, "filemode", "true");
+        if (err != GP_OK) goto cleanup;
+        err = gp_config_set(&cfg, "core", NULL, "bare", bare ? "true" : "false");
+        if (err != GP_OK) goto cleanup;
+        if (!bare) {
+            err = gp_config_set(&cfg, "core", NULL, "logallrefupdates", "true");
+            if (err != GP_OK) goto cleanup;
+        }
+        err = gp_config_save(cfg_path.data, &cfg);
+        if (err != GP_OK) goto cleanup;
+    }
+
+    err = gp_repo_alloc(out, git_dir.data, bare ? NULL : path, bare);
+
+cleanup:
+    gp_config_free(&cfg);
+    gp_buf_free(&git_dir);
+    gp_buf_free(&sub);
+    gp_buf_free(&cfg_path);
+    gp_buf_free(&head_path);
+    return err;
+}
+
+/* Resolve a `.git` gitfile containing `gitdir: <path>` */
+static gp_error_t gp_resolve_gitfile(const char *gitfile_path, const char *parent_dir, gp_buf *out_git_dir) {
+    gp_buf content = GP_BUF_INIT;
+    gp_error_t err;
+    const char *p;
+    size_t len;
+
+    err = gp_fs_read_file(gitfile_path, &content);
+    if (err != GP_OK) {
+        gp_buf_free(&content);
+        return err;
+    }
+
+    if (content.len < 8 || memcmp(content.data, "gitdir:", 7) != 0) {
+        gp_buf_free(&content);
+        return gp_set_error(GP_ERR_CORRUPT, "invalid gitfile format: %s", gitfile_path);
+    }
+
+    p = content.data + 7;
+    while (*p == ' ' || *p == '\t') p++;
+    len = strlen(p);
+    while (len > 0 && (p[len - 1] == '\n' || p[len - 1] == '\r' || p[len - 1] == ' ')) {
+        len--;
+    }
+
+    if (len == 0) {
+        gp_buf_free(&content);
+        return gp_set_error(GP_ERR_CORRUPT, "empty gitdir in gitfile: %s", gitfile_path);
+    }
+
+    {
+        gp_buf target = GP_BUF_INIT;
+        err = gp_buf_put(&target, p, len);
+        gp_buf_free(&content);
+        if (err != GP_OK) {
+            gp_buf_free(&target);
+            return err;
+        }
+
+        if (target.data[0] == '/' || target.data[0] == '\\' ||
+            (target.len > 2 && target.data[1] == ':')) {
+            err = gp_path_normalize(out_git_dir, target.data);
+        } else {
+            gp_buf joined = GP_BUF_INIT;
+            err = gp_path_join(&joined, parent_dir, target.data);
+            if (err == GP_OK) {
+                err = gp_path_normalize(out_git_dir, joined.data);
+            }
+            gp_buf_free(&joined);
+        }
+        gp_buf_free(&target);
+    }
+
+    return err;
+}
+
+GP_API gp_error_t gp_repo_open(gp_repo **out, const char *path) {
+    gp_buf dot_git = GP_BUF_INIT;
+    gp_buf resolved_git = GP_BUF_INIT;
+    gp_buf parent = GP_BUF_INIT;
+    gp_error_t err;
+
+    if (!out || !path || path[0] == '\0') {
+        return gp_set_error(GP_ERR_INVALID_ARG, "invalid repo_open arguments");
+    }
+    *out = NULL;
+
+    /* Case 1: `path/.git` exists (directory or gitfile) */
+    err = gp_path_join(&dot_git, path, ".git");
+    if (err != GP_OK) goto cleanup;
+
+    if (gp_fs_is_dir(dot_git.data) && gp_is_valid_git_dir(dot_git.data)) {
+        err = gp_repo_alloc(out, dot_git.data, path, false);
+        goto cleanup;
+    }
+
+    if (gp_fs_is_file(dot_git.data)) {
+        err = gp_resolve_gitfile(dot_git.data, path, &resolved_git);
+        if (err != GP_OK) goto cleanup;
+        if (!gp_is_valid_git_dir(resolved_git.data)) {
+            err = gp_set_error(GP_ERR_NOT_A_REPO, "gitfile target is not a valid git dir: %s", resolved_git.data);
+            goto cleanup;
+        }
+        err = gp_repo_alloc(out, resolved_git.data, path, false);
+        goto cleanup;
+    }
+
+    /* Case 2: `path` itself is a valid git directory (bare or `.git`) */
+    if (gp_fs_is_dir(path) && gp_is_valid_git_dir(path)) {
+        gp_config cfg;
+        gp_buf cfg_path = GP_BUF_INIT;
+        bool is_bare = true;
+
+        gp_config_init(&cfg);
+        if (gp_path_join(&cfg_path, path, "config") == GP_OK &&
+            gp_config_load(cfg_path.data, &cfg) == GP_OK) {
+            is_bare = gp_config_get_bool(&cfg, "core", NULL, "bare", true);
+        }
+        gp_config_free(&cfg);
+        gp_buf_free(&cfg_path);
+
+        if (!is_bare && strcmp(gp_path_basename(path), ".git") == 0) {
+            err = gp_path_dirname(&parent, path);
+            if (err != GP_OK) goto cleanup;
+            err = gp_repo_alloc(out, path, parent.data, false);
+        } else {
+            err = gp_repo_alloc(out, path, NULL, true);
+        }
+        goto cleanup;
+    }
+
+    err = gp_set_error(GP_ERR_NOT_A_REPO, "not a git repository: %s", path);
+
+cleanup:
+    gp_buf_free(&dot_git);
+    gp_buf_free(&resolved_git);
+    gp_buf_free(&parent);
+    return err;
+}
+
+GP_API gp_error_t gp_repo_discover(gp_repo **out, const char *start_path) {
+    gp_buf cur = GP_BUF_INIT;
+    gp_buf next = GP_BUF_INIT;
+    gp_error_t err;
+
+    if (!out) {
+        return gp_set_error(GP_ERR_INVALID_ARG, "out is NULL");
+    }
+    *out = NULL;
+
+    if (start_path && start_path[0] != '\0') {
+        if (start_path[0] == '/' || start_path[0] == '\\' ||
+            (strlen(start_path) > 2 && start_path[1] == ':')) {
+            err = gp_path_normalize(&cur, start_path);
+        } else {
+            gp_buf cwd = GP_BUF_INIT;
+            gp_buf joined = GP_BUF_INIT;
+            err = gp_fs_getcwd(&cwd);
+            if (err == GP_OK) err = gp_path_join(&joined, cwd.data, start_path);
+            if (err == GP_OK) err = gp_path_normalize(&cur, joined.data);
+            gp_buf_free(&cwd);
+            gp_buf_free(&joined);
+        }
+    } else {
+        err = gp_fs_getcwd(&cur);
+    }
+    if (err != GP_OK) goto cleanup;
+
+    /* If start_path is a file, start from its parent directory */
+    if (gp_fs_is_file(cur.data)) {
+        err = gp_path_dirname(&next, cur.data);
+        if (err != GP_OK) goto cleanup;
+        gp_buf_clear(&cur);
+        err = gp_buf_puts(&cur, next.data);
+        if (err != GP_OK) goto cleanup;
+    }
+
+    for (;;) {
+        if (gp_repo_open(out, cur.data) == GP_OK) {
+            err = GP_OK;
+            goto cleanup;
+        }
+        err = gp_path_dirname(&next, cur.data);
+        if (err != GP_OK) goto cleanup;
+        if (strcmp(next.data, cur.data) == 0) {
+            err = gp_set_error(GP_ERR_NOT_A_REPO, "no git repository found in parent directories");
+            goto cleanup;
+        }
+        gp_buf_clear(&cur);
+        err = gp_buf_puts(&cur, next.data);
+        if (err != GP_OK) goto cleanup;
+    }
+
+cleanup:
+    gp_buf_free(&cur);
+    gp_buf_free(&next);
+    return err;
+}
+
+GP_API void gp_repo_free(gp_repo *repo) {
+    if (!repo) return;
+    free(repo->git_dir);
+    free(repo->workdir);
+    free(repo->objects_dir);
+    free(repo);
+}
+
+GP_API const char *gp_repo_git_dir(const gp_repo *repo) {
+    return repo ? repo->git_dir : NULL;
+}
+
+GP_API const char *gp_repo_workdir(const gp_repo *repo) {
+    return repo ? repo->workdir : NULL;
+}
+
+GP_API const char *gp_repo_objects_dir(const gp_repo *repo) {
+    return repo ? repo->objects_dir : NULL;
+}
+
+GP_API bool gp_repo_is_bare(const gp_repo *repo) {
+    return repo ? repo->is_bare : false;
+}
+
+GP_API gp_error_t gp_repo_load_config(const gp_repo *repo, gp_config *out_cfg) {
+    gp_buf path = GP_BUF_INIT;
+    gp_error_t err;
+    if (!repo || !out_cfg) {
+        return gp_set_error(GP_ERR_INVALID_ARG, "invalid repo_load_config arguments");
+    }
+    err = gp_path_join(&path, repo->git_dir, "config");
+    if (err != GP_OK) {
+        gp_buf_free(&path);
+        return err;
+    }
+    err = gp_config_load(path.data, out_cfg);
+    gp_buf_free(&path);
+    return err;
+}
+
+GP_API gp_error_t gp_repo_save_config(const gp_repo *repo, const gp_config *cfg) {
+    gp_buf path = GP_BUF_INIT;
+    gp_error_t err;
+    if (!repo || !cfg) {
+        return gp_set_error(GP_ERR_INVALID_ARG, "invalid repo_save_config arguments");
+    }
+    err = gp_path_join(&path, repo->git_dir, "config");
+    if (err != GP_OK) {
+        gp_buf_free(&path);
+        return err;
+    }
+    err = gp_config_save(path.data, cfg);
+    gp_buf_free(&path);
+    return err;
+}
+/* --- END src/repo.c --- */
+
+/* --- BEGIN src/ref.c --- */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static char *gp_ref_strdup(const char *s) {
+    size_t n;
+    char *copy;
+    if (!s) return NULL;
+    n = strlen(s);
+    copy = (char *)malloc(n + 1);
+    if (!copy) return NULL;
+    memcpy(copy, s, n + 1);
+    return copy;
+}
+
+GP_API void gp_ref_free(gp_ref *ref) {
+    if (!ref) return;
+    free(ref->name);
+    free(ref->symref_target);
+    memset(ref, 0, sizeof(*ref));
+}
+
+GP_API void gp_ref_list_free(char **names, size_t count) {
+    size_t i;
+    if (!names) return;
+    for (i = 0; i < count; i++) {
+        free(names[i]);
+    }
+    free(names);
+}
+
+static gp_error_t gp_ref_lookup_packed(const gp_repo *repo, const char *name, gp_oid *out_oid) {
+    gp_buf path = GP_BUF_INIT;
+    gp_buf content = GP_BUF_INIT;
+    const char *p, *end;
+    gp_error_t err;
+
+    err = gp_path_join(&path, repo->git_dir, "packed-refs");
+    if (err != GP_OK) goto cleanup;
+
+    if (!gp_fs_is_file(path.data)) {
+        err = GP_ERR_NOT_FOUND;
+        goto cleanup;
+    }
+
+    err = gp_fs_read_file(path.data, &content);
+    if (err != GP_OK) goto cleanup;
+
+    p = content.data;
+    end = content.data + content.len;
+    err = GP_ERR_NOT_FOUND;
+
+    while (p < end) {
+        const char *nl = (const char *)memchr(p, '\n', (size_t)(end - p));
+        const char *line_end = nl ? nl : end;
+        size_t line_len;
+
+        if (line_end > p && *(line_end - 1) == '\r') line_end--;
+        line_len = (size_t)(line_end - p);
+
+        if (line_len > 41 && p[0] != '#' && p[0] != '^' && p[40] == ' ') {
+            size_t ref_len = line_len - 41;
+            if (ref_len == strlen(name) && memcmp(p + 41, name, ref_len) == 0) {
+                char hex[41];
+                memcpy(hex, p, 40);
+                hex[40] = '\0';
+                err = gp_oid_from_hex(out_oid, hex);
+                break;
+            }
+        }
+        p = nl ? nl + 1 : end;
+    }
+
+cleanup:
+    gp_buf_free(&path);
+    gp_buf_free(&content);
+    return err;
+}
+
+GP_API gp_error_t gp_ref_lookup(const gp_repo *repo, const char *name, gp_ref *out) {
+    gp_buf path = GP_BUF_INIT;
+    gp_buf content = GP_BUF_INIT;
+    gp_error_t err;
+
+    if (!repo || !name || name[0] == '\0' || !out) {
+        return gp_set_error(GP_ERR_INVALID_ARG, "invalid ref_lookup arguments");
+    }
+    memset(out, 0, sizeof(*out));
+
+    err = gp_path_join(&path, repo->git_dir, name);
+    if (err != GP_OK) goto cleanup;
+
+    if (gp_fs_is_file(path.data)) {
+        size_t len;
+        err = gp_fs_read_file(path.data, &content);
+        if (err != GP_OK) goto cleanup;
+
+        len = content.len;
+        while (len > 0 && (content.data[len - 1] == '\n' ||
+                           content.data[len - 1] == '\r' ||
+                           content.data[len - 1] == ' ')) {
+            content.data[--len] = '\0';
+        }
+
+        out->name = gp_ref_strdup(name);
+        if (!out->name) {
+            err = gp_set_error(GP_ERR_NOMEM, "out of memory copying ref name");
+            goto cleanup;
+        }
+
+        if (len >= 5 && memcmp(content.data, "ref:", 4) == 0) {
+            const char *t = content.data + 4;
+            while (*t == ' ' || *t == '\t') t++;
+            out->type = GP_REF_SYMBOLIC;
+            out->symref_target = gp_ref_strdup(t);
+            if (!out->symref_target) {
+                gp_ref_free(out);
+                err = gp_set_error(GP_ERR_NOMEM, "out of memory copying symref target");
+                goto cleanup;
+            }
+            err = GP_OK;
+        } else if (len == 40) {
+            out->type = GP_REF_DIRECT;
+            err = gp_oid_from_hex(&out->oid, content.data);
+            if (err != GP_OK) {
+                gp_ref_free(out);
+                goto cleanup;
+            }
+        } else {
+            gp_ref_free(out);
+            err = gp_set_error(GP_ERR_CORRUPT, "corrupt ref '%s'", name);
+        }
+        goto cleanup;
+    }
+
+    /* Fall back to packed-refs */
+    err = gp_ref_lookup_packed(repo, name, &out->oid);
+    if (err == GP_OK) {
+        out->name = gp_ref_strdup(name);
+        if (!out->name) {
+            err = gp_set_error(GP_ERR_NOMEM, "out of memory copying packed ref name");
+            goto cleanup;
+        }
+        out->type = GP_REF_DIRECT;
+    } else if (err == GP_ERR_NOT_FOUND) {
+        err = gp_set_error(GP_ERR_NOT_FOUND, "reference not found: %s", name);
+    }
+
+cleanup:
+    gp_buf_free(&path);
+    gp_buf_free(&content);
+    return err;
+}
+
+GP_API gp_error_t gp_ref_resolve(const gp_repo *repo, const char *name, gp_oid *out_oid) {
+    gp_buf current = GP_BUF_INIT;
+    gp_error_t err;
+    int depth;
+
+    if (!repo || !name || !out_oid) {
+        return gp_set_error(GP_ERR_INVALID_ARG, "invalid ref_resolve arguments");
+    }
+
+    err = gp_buf_puts(&current, name);
+    if (err != GP_OK) return err;
+
+    for (depth = 0; depth < 16; depth++) {
+        gp_ref ref;
+        err = gp_ref_lookup(repo, current.data, &ref);
+        if (err != GP_OK) {
+            gp_buf_free(&current);
+            return err;
+        }
+        if (ref.type == GP_REF_DIRECT) {
+            *out_oid = ref.oid;
+            gp_ref_free(&ref);
+            gp_buf_free(&current);
+            return GP_OK;
+        }
+        gp_buf_clear(&current);
+        err = gp_buf_puts(&current, ref.symref_target);
+        gp_ref_free(&ref);
+        if (err != GP_OK) {
+            gp_buf_free(&current);
+            return err;
+        }
+    }
+
+    gp_buf_free(&current);
+    return gp_set_error(GP_ERR_CORRUPT, "symbolic ref loop detected for '%s'", name);
+}
+
+/* Peel annotated tags to reach the underlying commit */
+static gp_error_t gp_peel_to_commit(const gp_repo *repo, gp_oid *oid) {
+    int depth;
+    for (depth = 0; depth < 16; depth++) {
+        gp_raw_object raw;
+        gp_error_t err = gp_odb_read(repo->objects_dir, oid, &raw);
+        if (err != GP_OK) return err;
+
+        if (raw.type == GP_OBJ_COMMIT) {
+            gp_raw_object_free(&raw);
+            return GP_OK;
+        }
+        if (raw.type == GP_OBJ_TAG) {
+            gp_tag_obj tag;
+            err = gp_tag_parse(raw.data, raw.size, &tag);
+            gp_raw_object_free(&raw);
+            if (err != GP_OK) return err;
+            *oid = tag.target;
+            gp_tag_free(&tag);
+            continue;
+        }
+        gp_raw_object_free(&raw);
+        return gp_set_error(GP_ERR_INVALID_ARG, "object is not a commit or tag");
+    }
+    return gp_set_error(GP_ERR_CORRUPT, "tag peeling loop detected");
+}
+
+static gp_error_t gp_step_parent(const gp_repo *repo, gp_oid *oid, size_t parent_index) {
+    gp_raw_object raw;
+    gp_commit_obj commit;
+    gp_error_t err;
+
+    err = gp_peel_to_commit(repo, oid);
+    if (err != GP_OK) return err;
+
+    err = gp_odb_read(repo->objects_dir, oid, &raw);
+    if (err != GP_OK) return err;
+
+    err = gp_commit_parse(raw.data, raw.size, &commit);
+    gp_raw_object_free(&raw);
+    if (err != GP_OK) return err;
+
+    if (parent_index >= commit.parent_count) {
+        gp_commit_free(&commit);
+        return gp_set_error(GP_ERR_NOT_FOUND, "commit has no parent #%zu", parent_index + 1);
+    }
+
+    *oid = commit.parents[parent_index];
+    gp_commit_free(&commit);
+    return GP_OK;
+}
+
+GP_API gp_error_t gp_ref_dwim(const gp_repo *repo, const char *spec, gp_oid *out_oid) {
+    const char *suffix;
+    gp_buf base = GP_BUF_INIT;
+    gp_buf candidate = GP_BUF_INIT;
+    gp_oid oid;
+    gp_error_t err;
+
+    if (!repo || !spec || spec[0] == '\0' || !out_oid) {
+        return gp_set_error(GP_ERR_INVALID_ARG, "invalid ref_dwim arguments");
+    }
+
+    /* Split base from ~N / ^ suffixes */
+    suffix = spec;
+    while (*suffix && *suffix != '~' && *suffix != '^') {
+        suffix++;
+    }
+
+    err = gp_buf_put(&base, spec, (size_t)(suffix - spec));
+    if (err != GP_OK) goto cleanup;
+
+    /* 1. Direct 40-hex OID */
+    if (base.len == 40 && gp_oid_from_hex(&oid, base.data) == GP_OK) {
+        err = GP_OK;
+    } else {
+        /* 2. Try standard Git ref lookup order */
+        static const char *const prefixes[] = {
+            "",
+            "refs/",
+            "refs/tags/",
+            "refs/heads/",
+            "refs/remotes/"
+        };
+        size_t i;
+        err = GP_ERR_NOT_FOUND;
+        for (i = 0; i < sizeof(prefixes) / sizeof(prefixes[0]); i++) {
+            gp_buf_clear(&candidate);
+            err = gp_buf_printf(&candidate, "%s%s", prefixes[i], base.data);
+            if (err != GP_OK) goto cleanup;
+            if (gp_ref_resolve(repo, candidate.data, &oid) == GP_OK) {
+                err = GP_OK;
+                break;
+            }
+            err = GP_ERR_NOT_FOUND;
+        }
+    }
+
+    if (err != GP_OK) {
+        err = gp_set_error(GP_ERR_NOT_FOUND, "cannot resolve revision '%s'", spec);
+        goto cleanup;
+    }
+
+    /* Apply ~N and ^ parent modifiers */
+    while (*suffix) {
+        if (*suffix == '~') {
+            unsigned long steps = 1;
+            suffix++;
+            if (*suffix >= '0' && *suffix <= '9') {
+                char *endptr = NULL;
+                steps = strtoul(suffix, &endptr, 10);
+                suffix = endptr;
+            }
+            while (steps-- > 0) {
+                err = gp_step_parent(repo, &oid, 0);
+                if (err != GP_OK) goto cleanup;
+            }
+        } else if (*suffix == '^') {
+            unsigned long pnum = 1;
+            suffix++;
+            if (*suffix >= '0' && *suffix <= '9') {
+                char *endptr = NULL;
+                pnum = strtoul(suffix, &endptr, 10);
+                suffix = endptr;
+            }
+            if (pnum == 0) {
+                err = gp_peel_to_commit(repo, &oid);
+                if (err != GP_OK) goto cleanup;
+            } else {
+                err = gp_step_parent(repo, &oid, (size_t)(pnum - 1));
+                if (err != GP_OK) goto cleanup;
+            }
+        } else {
+            err = gp_set_error(GP_ERR_INVALID_ARG, "invalid revision suffix in '%s'", spec);
+            goto cleanup;
+        }
+    }
+
+    *out_oid = oid;
+    err = GP_OK;
+
+cleanup:
+    gp_buf_free(&base);
+    gp_buf_free(&candidate);
+    return err;
+}
+
+static gp_error_t gp_append_reflog(
+    const gp_repo      *repo,
+    const char         *ref_name,
+    const gp_oid       *old_oid,
+    const gp_oid       *new_oid,
+    const char         *msg,
+    const gp_signature *sig
+) {
+    gp_buf logs_dir = GP_BUF_INIT;
+    gp_buf log_path = GP_BUF_INIT;
+    gp_buf dir = GP_BUF_INIT;
+    gp_buf line = GP_BUF_INIT;
+    char old_hex[GP_OID_HEX_SIZE];
+    char new_hex[GP_OID_HEX_SIZE];
+    const char *name = (sig && sig->name) ? sig->name : "gitport";
+    const char *email = (sig && sig->email) ? sig->email : "gitport@localhost";
+    int64_t ts = (sig && sig->time != 0) ? sig->time : gp_time_now_utc();
+    int32_t tz = sig ? sig->tz_offset_minutes : 0;
+    char sign = '+';
+    int hh, mm;
+    FILE *fp = NULL;
+    gp_error_t err;
+
+    if (tz < 0) {
+        sign = '-';
+        tz = -tz;
+    }
+    hh = (int)(tz / 60);
+    mm = (int)(tz % 60);
+
+    gp_oid_to_hex(old_oid, old_hex);
+    gp_oid_to_hex(new_oid, new_hex);
+
+    err = gp_path_join(&logs_dir, repo->git_dir, "logs");
+    if (err != GP_OK) goto cleanup;
+    err = gp_path_join(&log_path, logs_dir.data, ref_name);
+    if (err != GP_OK) goto cleanup;
+    err = gp_path_dirname(&dir, log_path.data);
+    if (err != GP_OK) goto cleanup;
+    err = gp_fs_mkdir_p(dir.data);
+    if (err != GP_OK) goto cleanup;
+
+    err = gp_buf_printf(&line, "%s %s %s <%s> %lld %c%02d%02d\t%s\n",
+                        old_hex, new_hex, name, email, (long long)ts, sign, hh, mm, msg);
+    if (err != GP_OK) goto cleanup;
+
+    fp = fopen(log_path.data, "ab");
+    if (!fp) {
+        err = gp_set_error(GP_ERR_IO, "cannot open reflog %s", log_path.data);
+        goto cleanup;
+    }
+    if (fwrite(line.data, 1, line.len, fp) != line.len) {
+        fclose(fp);
+        err = gp_set_error(GP_ERR_IO, "failed writing reflog %s", log_path.data);
+        goto cleanup;
+    }
+    fclose(fp);
+    err = GP_OK;
+
+cleanup:
+    gp_buf_free(&logs_dir);
+    gp_buf_free(&log_path);
+    gp_buf_free(&dir);
+    gp_buf_free(&line);
+    return err;
+}
+
+GP_API gp_error_t gp_ref_write_direct(
+    const gp_repo      *repo,
+    const char         *name,
+    const gp_oid       *oid,
+    const char         *reflog_msg,
+    const gp_signature *sig
+) {
+    gp_buf path = GP_BUF_INIT;
+    gp_lockfile lock = GP_LOCKFILE_INIT;
+    gp_oid old_oid;
+    char hex_line[GP_OID_HEX_SIZE + 1];
+    gp_error_t err;
+
+    if (!repo || !name || name[0] == '\0' || !oid) {
+        return gp_set_error(GP_ERR_INVALID_ARG, "invalid ref_write_direct arguments");
+    }
+
+    memset(&old_oid, 0, sizeof(old_oid));
+    (void)gp_ref_resolve(repo, name, &old_oid);
+
+    err = gp_path_join(&path, repo->git_dir, name);
+    if (err != GP_OK) goto cleanup;
+
+    gp_oid_to_hex(oid, hex_line);
+    hex_line[40] = '\n';
+    hex_line[41] = '\0';
+
+    err = gp_lockfile_acquire(&lock, path.data);
+    if (err != GP_OK) goto cleanup;
+    err = gp_lockfile_write(&lock, hex_line, 41);
+    if (err != GP_OK) {
+        gp_lockfile_rollback(&lock);
+        goto cleanup;
+    }
+    err = gp_lockfile_commit(&lock);
+    if (err != GP_OK) goto cleanup;
+
+    if (reflog_msg) {
+        err = gp_append_reflog(repo, name, &old_oid, oid, reflog_msg, sig);
+    }
+
+cleanup:
+    gp_buf_free(&path);
+    return err;
+}
+
+GP_API gp_error_t gp_ref_write_symbolic(
+    const gp_repo *repo,
+    const char    *name,
+    const char    *target
+) {
+    gp_buf path = GP_BUF_INIT;
+    gp_buf content = GP_BUF_INIT;
+    gp_lockfile lock = GP_LOCKFILE_INIT;
+    gp_error_t err;
+
+    if (!repo || !name || name[0] == '\0' || !target || target[0] == '\0') {
+        return gp_set_error(GP_ERR_INVALID_ARG, "invalid ref_write_symbolic arguments");
+    }
+
+    err = gp_path_join(&path, repo->git_dir, name);
+    if (err != GP_OK) goto cleanup;
+    err = gp_buf_printf(&content, "ref: %s\n", target);
+    if (err != GP_OK) goto cleanup;
+
+    err = gp_lockfile_acquire(&lock, path.data);
+    if (err != GP_OK) goto cleanup;
+    err = gp_lockfile_write(&lock, content.data, content.len);
+    if (err != GP_OK) {
+        gp_lockfile_rollback(&lock);
+        goto cleanup;
+    }
+    err = gp_lockfile_commit(&lock);
+
+cleanup:
+    gp_buf_free(&path);
+    gp_buf_free(&content);
+    return err;
+}
+
+GP_API gp_error_t gp_ref_delete(const gp_repo *repo, const char *name) {
+    gp_buf path = GP_BUF_INIT;
+    gp_buf packed_path = GP_BUF_INIT;
+    gp_buf packed_in = GP_BUF_INIT;
+    gp_buf packed_out = GP_BUF_INIT;
+    bool deleted = false;
+    gp_error_t err = GP_OK;
+
+    if (!repo || !name || name[0] == '\0') {
+        return gp_set_error(GP_ERR_INVALID_ARG, "invalid ref_delete arguments");
+    }
+
+    err = gp_path_join(&path, repo->git_dir, name);
+    if (err != GP_OK) goto cleanup;
+
+    if (gp_fs_is_file(path.data)) {
+        err = gp_fs_remove(path.data);
+        if (err != GP_OK) goto cleanup;
+        deleted = true;
+    }
+
+    /* Also remove from packed-refs if present */
+    err = gp_path_join(&packed_path, repo->git_dir, "packed-refs");
+    if (err != GP_OK) goto cleanup;
+
+    if (gp_fs_is_file(packed_path.data)) {
+        bool found_in_packed = false;
+        bool skip_peeled = false;
+        const char *p, *end;
+
+        err = gp_fs_read_file(packed_path.data, &packed_in);
+        if (err != GP_OK) goto cleanup;
+
+        p = packed_in.data;
+        end = packed_in.data + packed_in.len;
+        while (p < end) {
+            const char *nl = (const char *)memchr(p, '\n', (size_t)(end - p));
+            const char *line_end = nl ? nl : end;
+            size_t line_len = (size_t)(line_end - p);
+            size_t trimmed_len = line_len;
+            if (trimmed_len > 0 && p[trimmed_len - 1] == '\r') trimmed_len--;
+
+            if (skip_peeled && trimmed_len > 0 && p[0] == '^') {
+                skip_peeled = false;
+                p = nl ? nl + 1 : end;
+                continue;
+            }
+            skip_peeled = false;
+
+            if (trimmed_len > 41 && p[0] != '#' && p[0] != '^' && p[40] == ' ') {
+                size_t rlen = trimmed_len - 41;
+                if (rlen == strlen(name) && memcmp(p + 41, name, rlen) == 0) {
+                    found_in_packed = true;
+                    skip_peeled = true;
+                    p = nl ? nl + 1 : end;
+                    continue;
+                }
+            }
+
+            err = gp_buf_put(&packed_out, p, nl ? (size_t)(nl - p + 1) : line_len);
+            if (err != GP_OK) goto cleanup;
+            p = nl ? nl + 1 : end;
+        }
+
+        if (found_in_packed) {
+            gp_lockfile lock = GP_LOCKFILE_INIT;
+            err = gp_lockfile_acquire(&lock, packed_path.data);
+            if (err != GP_OK) goto cleanup;
+            err = gp_lockfile_write(&lock, packed_out.data ? packed_out.data : "", packed_out.len);
+            if (err != GP_OK) {
+                gp_lockfile_rollback(&lock);
+                goto cleanup;
+            }
+            err = gp_lockfile_commit(&lock);
+            if (err != GP_OK) goto cleanup;
+            deleted = true;
+        }
+    }
+
+    err = deleted ? GP_OK : gp_set_error(GP_ERR_NOT_FOUND, "reference not found: %s", name);
+
+cleanup:
+    gp_buf_free(&path);
+    gp_buf_free(&packed_path);
+    gp_buf_free(&packed_in);
+    gp_buf_free(&packed_out);
+    return err;
+}
+
+/* --- Reference Listing --- */
+
+typedef struct gp_ref_list_ctx {
+    char **items;
+    size_t count;
+    size_t cap;
+    const char *prefix;
+    size_t prefix_len;
+} gp_ref_list_ctx;
+
+static gp_error_t gp_ref_list_add_unique(gp_ref_list_ctx *ctx, const char *name) {
+    size_t i;
+    if (ctx->prefix_len > 0 && strncmp(name, ctx->prefix, ctx->prefix_len) != 0) {
+        return GP_OK;
+    }
+    for (i = 0; i < ctx->count; i++) {
+        if (strcmp(ctx->items[i], name) == 0) return GP_OK;
+    }
+    if (ctx->count == ctx->cap) {
+        size_t new_cap = ctx->cap ? ctx->cap * 2 : 16;
+        char **tmp = (char **)realloc(ctx->items, new_cap * sizeof(char *));
+        if (!tmp) return gp_set_error(GP_ERR_NOMEM, "out of memory listing refs");
+        ctx->items = tmp;
+        ctx->cap = new_cap;
+    }
+    ctx->items[ctx->count] = gp_ref_strdup(name);
+    if (!ctx->items[ctx->count]) {
+        return gp_set_error(GP_ERR_NOMEM, "out of memory copying ref name");
+    }
+    ctx->count++;
+    return GP_OK;
+}
+
+typedef struct gp_walk_refs_state {
+    gp_ref_list_ctx *list;
+    const char      *fs_dir;
+    const char      *ref_prefix;
+} gp_walk_refs_state;
+
+static gp_error_t gp_walk_refs_dir(gp_ref_list_ctx *list, const char *fs_dir, const char *ref_prefix);
+
+static gp_error_t gp_walk_refs_cb(const char *name, bool is_dir, void *payload) {
+    gp_walk_refs_state *st = (gp_walk_refs_state *)payload;
+    gp_buf child_fs = GP_BUF_INIT;
+    gp_buf child_ref = GP_BUF_INIT;
+    gp_error_t err;
+
+    /* Skip lockfiles */
+    size_t nlen = strlen(name);
+    if (nlen > 5 && strcmp(name + nlen - 5, ".lock") == 0) {
+        return GP_OK;
+    }
+
+    err = gp_path_join(&child_fs, st->fs_dir, name);
+    if (err != GP_OK) goto cleanup;
+    err = gp_buf_printf(&child_ref, "%s/%s", st->ref_prefix, name);
+    if (err != GP_OK) goto cleanup;
+
+    if (is_dir) {
+        err = gp_walk_refs_dir(st->list, child_fs.data, child_ref.data);
+    } else {
+        err = gp_ref_list_add_unique(st->list, child_ref.data);
+    }
+
+cleanup:
+    gp_buf_free(&child_fs);
+    gp_buf_free(&child_ref);
+    return err;
+}
+
+static gp_error_t gp_walk_refs_dir(gp_ref_list_ctx *list, const char *fs_dir, const char *ref_prefix) {
+    gp_walk_refs_state st;
+    if (!gp_fs_is_dir(fs_dir)) return GP_OK;
+    st.list = list;
+    st.fs_dir = fs_dir;
+    st.ref_prefix = ref_prefix;
+    return gp_fs_listdir(fs_dir, gp_walk_refs_cb, &st);
+}
+
+static int gp_str_ptr_cmp(const void *a, const void *b) {
+    const char *sa = *(const char *const *)a;
+    const char *sb = *(const char *const *)b;
+    return strcmp(sa, sb);
+}
+
+GP_API gp_error_t gp_ref_list(
+    const gp_repo *repo,
+    const char    *prefix,
+    char        ***out_names,
+    size_t        *out_count
+) {
+    gp_ref_list_ctx ctx;
+    gp_buf refs_dir = GP_BUF_INIT;
+    gp_buf packed_path = GP_BUF_INIT;
+    gp_buf packed_content = GP_BUF_INIT;
+    gp_error_t err;
+
+    if (!repo || !out_names || !out_count) {
+        return gp_set_error(GP_ERR_INVALID_ARG, "invalid ref_list arguments");
+    }
+
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.prefix = prefix ? prefix : "refs/";
+    ctx.prefix_len = strlen(ctx.prefix);
+
+    /* 1. Walk loose refs under <git_dir>/refs */
+    err = gp_path_join(&refs_dir, repo->git_dir, "refs");
+    if (err != GP_OK) goto fail;
+    err = gp_walk_refs_dir(&ctx, refs_dir.data, "refs");
+    if (err != GP_OK) goto fail;
+
+    /* 2. Scan packed-refs */
+    err = gp_path_join(&packed_path, repo->git_dir, "packed-refs");
+    if (err != GP_OK) goto fail;
+    if (gp_fs_is_file(packed_path.data)) {
+        const char *p, *end;
+        err = gp_fs_read_file(packed_path.data, &packed_content);
+        if (err != GP_OK) goto fail;
+
+        p = packed_content.data;
+        end = packed_content.data + packed_content.len;
+        while (p < end) {
+            const char *nl = (const char *)memchr(p, '\n', (size_t)(end - p));
+            const char *line_end = nl ? nl : end;
+            size_t line_len;
+            if (line_end > p && *(line_end - 1) == '\r') line_end--;
+            line_len = (size_t)(line_end - p);
+            if (line_len > 41 && p[0] != '#' && p[0] != '^' && p[40] == ' ') {
+                gp_buf rname = GP_BUF_INIT;
+                err = gp_buf_put(&rname, p + 41, line_len - 41);
+                if (err == GP_OK) err = gp_ref_list_add_unique(&ctx, rname.data);
+                gp_buf_free(&rname);
+                if (err != GP_OK) goto fail;
+            }
+            p = nl ? nl + 1 : end;
+        }
+    }
+
+    if (ctx.count > 1) {
+        qsort(ctx.items, ctx.count, sizeof(char *), gp_str_ptr_cmp);
+    }
+
+    gp_buf_free(&refs_dir);
+    gp_buf_free(&packed_path);
+    gp_buf_free(&packed_content);
+    *out_names = ctx.items;
+    *out_count = ctx.count;
+    return GP_OK;
+
+fail:
+    gp_ref_list_free(ctx.items, ctx.count);
+    gp_buf_free(&refs_dir);
+    gp_buf_free(&packed_path);
+    gp_buf_free(&packed_content);
+    return err;
+}
+/* --- END src/ref.c --- */
 
 #endif /* GITPORT_IMPLEMENTATION_INCLUDED */
 #endif /* GITPORT_IMPLEMENTATION */
