@@ -22,6 +22,7 @@ PUBLIC_HEADERS = [
     "include/gitport/repo.h",
     "include/gitport/ref.h",
     "include/gitport/index.h",
+    "include/gitport/status.h",
 ]
 
 INTERNAL_HEADERS = [
@@ -49,6 +50,7 @@ SOURCES = [
     "src/ref.c",
     "src/ignore.c",
     "src/index.c",
+    "src/status.c",
 ]
 
 # Strip local includes that are already inlined into the amalgamated header.

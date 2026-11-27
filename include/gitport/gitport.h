@@ -7,5 +7,6 @@
 #include "repo.h"
 #include "ref.h"
 #include "index.h"
+#include "status.h"
 
 #endif /* GITPORT_H */
